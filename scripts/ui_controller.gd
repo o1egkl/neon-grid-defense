@@ -1502,6 +1502,8 @@ func _apply_translations() -> void:
 	_lbl_maze_b.text = SettingsManager.tr_key("guide_maze_body")
 	_lbl_tiles_t.text = SettingsManager.tr_key("guide_tiles_title")
 	for key in _tile_labels:
+		if key == "tile_core":
+			continue
 		_tile_labels[key].text = SettingsManager.tr_key(key)
 	_lbl_ctrl_t.text = SettingsManager.tr_key("guide_controls_title")
 	_lbl_ctrl_b.text = SettingsManager.tr_key("guide_controls_body")
@@ -1548,6 +1550,9 @@ func _sync_difficulty_ui() -> void:
 	if _lbl_levels_diff_desc:
 		_lbl_levels_diff_desc.text = desc_txt
 		_lbl_levels_diff_desc.add_theme_color_override("font_color", d_col.lightened(0.25))
+	if _tile_labels.has("tile_core"):
+		var max_cores: int = int(SettingsManager.get_difficulty_mods().get("cores", 15))
+		_tile_labels["tile_core"].text = SettingsManager.tr_key("tile_core") % max_cores
 
 
 func _on_viewport_resized() -> void:
