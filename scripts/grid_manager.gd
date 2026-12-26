@@ -221,8 +221,8 @@ func _update_camera_fit() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var aspect: float = maxf(vp.x / maxf(vp.y, 1.0), 0.5)
 	var half_w: float = (float(grid_size.x) + 1.4) * 0.5
-	var req_half_h_w: float = half_w / aspect
-	var req_half_h_z: float = (float(grid_size.y) + 2.8) * 0.5 * 0.848
+	var req_half_h_w: float = half_w / aspect / maxf(0.8, 1.0 - 140.0 / vp.x)
+	var req_half_h_z: float = (float(grid_size.y) + 1.6) * 0.5 * 0.848 / maxf(0.58, 1.0 - 180.0 / vp.y)
 	var req_half_h: float = maxf(req_half_h_w, req_half_h_z)
 	_base_cam_dist = req_half_h / maxf(tan(deg_to_rad(_camera.fov * 0.5)), 0.1)
 	_apply_camera_transform()
@@ -1236,6 +1236,8 @@ func commit_remove_tower(cell: Vector2i) -> void:
 
 func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionary:
 	var root := Node3D.new()
+	if SettingsManager.compact_screen():
+		root.scale = Vector3.ONE * 1.2
 	var dark_mat := _make_unit_mat(Color("#18253A"), 0.0)
 	var steel_mat := _make_unit_mat(Color("#64748B"), 0.0)
 	var accent_mat := _make_unit_mat(col.lightened(0.08), 0.18)
@@ -1673,6 +1675,8 @@ func _build_animated_enemy(eid: String, elite: bool, has_shield: bool) -> Dictio
 	var body_pivot := Node3D.new()
 	root.add_child(body_pivot)
 	var sc: float = 1.75 if elite else 1.45
+	if SettingsManager.compact_screen():
+		sc *= 1.2
 	body_pivot.scale = Vector3(sc, sc, sc)
 
 	# Тёмная контактная тень под каждым врагом — чётко отделяет силуэт от неоновой дороги
@@ -2405,3 +2409,33 @@ func _check_wave_completion() -> void:
 		if _current_wave_idx + 1 >= _waves_data.size():
 			_ended = true
 			level_victory.emit()
+
+
+func make_title_tower() -> Node3D:
+	var parts := _build_rotating_tower("pulse", Color("#196bdb"), false)
+	var tower: Node3D = parts.root
+	tower.scale = Vector3.ONE * 1.35
+	var head: Node3D = parts.head
+	var trim := _make_unit_mat(Color("#172a46"), 0.0)
+	var neon := _make_mat(Color("#33eaff"), 1.5)
+	for side in [-1, 1]:
+		for i in 4:
+			var vent := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.025, 0.14, 0.04)
+			vent.mesh = mesh
+			vent.material_override = trim if i != 2 else neon
+			vent.position = Vector3(0.19 * side, 0.08, -0.15 + i * 0.075)
+			head.add_child(vent)
+		for i in 3:
+			var sleeve := MeshInstance3D.new()
+			var barrel := CylinderMesh.new()
+			barrel.top_radius = 0.065
+			barrel.bottom_radius = 0.065
+			barrel.height = 0.035 if i == 1 else 0.085
+			sleeve.mesh = barrel
+			sleeve.material_override = neon if i == 1 else trim
+			sleeve.rotation.x = PI / 2
+			sleeve.position = Vector3(side * 0.1, 0.08, 0.245 + i * 0.12)
+			head.add_child(sleeve)
+	return tower

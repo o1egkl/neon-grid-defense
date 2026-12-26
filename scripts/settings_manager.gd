@@ -22,6 +22,7 @@ var music_volume: float = 0.65
 var muted: bool = false
 var show_path_preview: bool = true
 var show_grid_lines: bool = true
+var ui_scale := 0
 var default_speed: int = 1
 var difficulty: String = "easy"
 var completed_levels: Array = []
@@ -193,6 +194,7 @@ func save_settings() -> void:
 		"show_path_preview": show_path_preview,
 		"show_grid_lines": show_grid_lines,
 		"default_speed": default_speed,
+		"ui_scale": ui_scale,
 		"difficulty": difficulty,
 		"completed_levels": completed_levels,
 		"intro_seen": intro_seen
@@ -224,6 +226,9 @@ func _load_settings() -> void:
 	muted = bool(parsed.get("muted", muted))
 	show_path_preview = bool(parsed.get("show_path_preview", show_path_preview))
 	show_grid_lines = bool(parsed.get("show_grid_lines", show_grid_lines))
+	ui_scale = int(parsed.get("ui_scale", 0))
+	if ui_scale not in [0, 100, 125, 150, 175]:
+		ui_scale = 0
 	default_speed = int(parsed.get("default_speed", default_speed))
 	var saved_diff := str(parsed.get("difficulty", difficulty))
 	if saved_diff == "easy" or saved_diff == "hard" or saved_diff == "nightmare":
@@ -238,3 +243,7 @@ func _load_settings() -> void:
 	if not is_fast_speed_unlocked():
 		default_speed = 1
 	intro_seen = bool(parsed.get("intro_seen", false))
+
+
+func compact_screen() -> bool:
+	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or get_window().size.x < 1050 or get_window().size.y < 600

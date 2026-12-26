@@ -96,7 +96,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif inspected_cell != Vector2i(-1, -1):
 			grid_manager.clear_inspection()
 		else:
-			ui.show_settings()
+			ui.show_home()
 		return
 	if ui.is_any_overlay_open():
 		return
@@ -126,6 +126,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _on_overlay_changed(is_open: bool) -> void:
 	grid_manager.input_enabled = not is_open
+	grid_manager.set_process(not is_open)
 
 
 func _load_level(idx: int) -> void:
