@@ -1760,7 +1760,8 @@ func _build_home() -> void:
 	var world := SubViewport.new()
 	world.own_world_3d = true
 	world.transparent_bg = true
-	world.msaa_3d = Viewport.MSAA_2X
+	if not OS.has_feature("android"):
+		world.msaa_3d = Viewport.MSAA_2X
 	world.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_hero.add_child(world)
 	var camera := Camera3D.new()
