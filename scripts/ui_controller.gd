@@ -282,7 +282,7 @@ func set_wave_button_active(active: bool) -> void:
 	_wave_active = active
 	if _hud_btn_wave:
 		_hud_btn_wave.disabled = false
-		_hud_btn_wave.text = "Ⅱ  " + SettingsManager.tr_key("pause") if active else SettingsManager.tr_key("btn_start_wave")
+		_hud_btn_wave.text = "II  " + SettingsManager.tr_key("pause") if active else SettingsManager.tr_key("btn_start_wave")
 		_style_button(_hud_btn_wave, Color("#00E5FF"), true)
 
 
@@ -320,9 +320,9 @@ func update_hud(level_name: String, gold: int, cores: int, cur_wave: int, total_
 	_pill_diff.add_theme_stylebox_override("panel", _make_pill_style(Color(d_col.r * 0.22, d_col.g * 0.22, d_col.b * 0.22, 1.0), d_col))
 	_lbl_diff.text = SettingsManager.tr_key("diff_" + d_id).to_upper()
 	_lbl_diff.add_theme_color_override("font_color", d_col.lightened(0.35))
-	_lbl_credits.text = "⬡ %d" % gold
+	_lbl_credits.text = "$ %d" % gold
 	_lbl_credits.tooltip_text = SettingsManager.tr_key("hud_credits")
-	_lbl_cores.text = "◈ %d/%d" % [cores, max_cores]
+	_lbl_cores.text = "HP %d/%d" % [cores, max_cores]
 	_lbl_cores.tooltip_text = SettingsManager.tr_key("hud_cores")
 	_lbl_wave.text = "%s %d/%d" % [SettingsManager.tr_key("hud_waves").capitalize(), cur_wave, total_waves]
 
@@ -552,6 +552,10 @@ func _build_hud() -> void:
 	_style_button(_hud_btn_settings, Color("#00E5FF"))
 	_hud_btn_settings.pressed.connect(show_home)
 	hbox.add_child(_hud_btn_settings)
+	_hud_btn_settings.draw.connect(func():
+		_hud_btn_settings.draw_set_transform(_hud_btn_settings.size * 0.5 - Vector2(16, 16))
+		_draw_icon(_hud_btn_settings, "menu", Color("#d0efff"))
+	)
 	_zoom_controls.move_child(_hud_btn_zoom_in, 0)
 	_zoom_controls.move_child(_hud_btn_zoom_out, 2)
 	_pill_diff.hide()
@@ -656,7 +660,7 @@ func _rebuild_tower_shop_cards() -> void:
 		var short_name := tid.capitalize()
 		if SettingsManager.language == "ru":
 			short_name = {"pulse":"Пульс", "cannon":"Пушка", "tesla":"Тесла", "laser":"Лазер", "railgun":"Рельса", "cryo":"Крио"}.get(tid, short_name)
-		btn.text = "%s\n⬡ %d" % [short_name, cost]
+		btn.text = "%s\n$ %d" % [short_name, cost]
 		btn.tooltip_text = "[%d] %s  —  %d %s\n%s: %d | %s: %d | %s: %.1f/s\n%s" % [
 			i + 1, tname, cost, cost_l,
 			dmg_l, dmg, rng_l, rng, rof_l, rof,
@@ -1557,7 +1561,7 @@ func _apply_translations() -> void:
 	_btn_reset_cancel.text = SettingsManager.tr_key("btn_cancel")
 
 	_hud_btn_guide.text = "?"
-	_hud_btn_settings.text = "☰"
+	_hud_btn_settings.text = ""
 	_hud_btn_settings.tooltip_text = SettingsManager.tr_key("btn_settings")
 	_shop_title_label.text = SettingsManager.tr_key("shop_title")
 	set_speed_display(_current_speed)
@@ -1698,16 +1702,15 @@ func _menu_action(icon: String, action: Callable, primary := false) -> Button:
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.add_theme_font_size_override("font_size", 27 if primary else 22)
 	btn.add_theme_constant_override("h_separation", 18)
-	var mark := Label.new()
-	mark.text = icon
-	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.add_theme_font_size_override("font_size", 26)
-	mark.add_theme_color_override("font_color", Color("#031931") if primary else Color("#40edff"))
+	var mark := Control.new()
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(mark)
-	mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	mark.offset_left = 16
-	mark.offset_right = 54
+	mark.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	mark.position.x = 18
+	mark.offset_top = -16
+	mark.offset_bottom = 16
+	mark.offset_right = 50
+	mark.draw.connect(_draw_icon.bind(mark, icon, Color("#031931") if primary else Color("#40edff")))
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var bg := Color("#32e6ff") if primary else Color("#112740")
 		var style := _make_panel_style(bg, Color("#4cfaff") if primary else Color("#396183"), 12, 2)
@@ -1745,11 +1748,11 @@ func _build_home() -> void:
 		title.text = line
 		title.add_theme_color_override("font_color", Color.WHITE if line == "NEON GRID" else Color("#30eaff"))
 		_menu_buttons.add_child(title)
-	_btn_play = _menu_action("▶", close_overlays, true)
-	_btn_open_levels = _menu_action("▦", show_levels)
-	_btn_open_guide = _menu_action("?", show_guide)
-	_settings_link = _menu_action("☰", show_settings)
-	_btn_new_game = _menu_action("↻", show_confirm_new_game)
+	_btn_play = _menu_action("play", close_overlays, true)
+	_btn_open_levels = _menu_action("levels", show_levels)
+	_btn_open_guide = _menu_action("help", show_guide)
+	_settings_link = _menu_action("settings", show_settings)
+	_btn_new_game = _menu_action("reset", show_confirm_new_game)
 	_hero = SubViewportContainer.new()
 	_home.add_child(_hero)
 	_hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1799,3 +1802,26 @@ func _size_controls(parent: Node) -> void:
 			child.custom_minimum_size.y = 48
 		if not child is ScrollBar:
 			_size_controls(child)
+
+
+func _draw_icon(item: Control, icon: String, color: Color) -> void:
+	match icon:
+		"play":
+			item.draw_colored_polygon(PackedVector2Array([Vector2(6, 2), Vector2(29, 16), Vector2(6, 30)]), color)
+		"levels":
+			for x in [3, 18]:
+				for y in [3, 18]:
+					item.draw_rect(Rect2(x, y, 11, 11), color, false, 2.5)
+		"help":
+			item.draw_arc(Vector2(16, 16), 14, 0, TAU, 48, color, 2.4, true)
+			item.draw_string(ThemeDB.fallback_font, Vector2(11, 23), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, color)
+		"settings":
+			for pos in [Vector2(10, 9), Vector2(22, 23)]:
+				item.draw_line(Vector2(2, pos.y), Vector2(30, pos.y), color, 3)
+				item.draw_circle(pos, 5, color)
+		"menu":
+			for y in [7, 16, 25]:
+				item.draw_line(Vector2(3, y), Vector2(29, y), color, 3)
+		"reset":
+			item.draw_arc(Vector2(16, 16), 12, -2.6, 2.9, 48, color, 3, true)
+			item.draw_colored_polygon(PackedVector2Array([Vector2(2, 14), Vector2(13, 14), Vector2(3, 3)]), color)

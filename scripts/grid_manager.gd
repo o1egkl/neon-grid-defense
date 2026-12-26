@@ -222,7 +222,7 @@ func _update_camera_fit() -> void:
 	var aspect: float = maxf(vp.x / maxf(vp.y, 1.0), 0.5)
 	var half_w: float = (float(grid_size.x) + 1.4) * 0.5
 	var req_half_h_w: float = half_w / aspect / maxf(0.8, 1.0 - 140.0 / vp.x)
-	var req_half_h_z: float = (float(grid_size.y) + 1.6) * 0.5 * 0.848 / maxf(0.58, 1.0 - 180.0 / vp.y)
+	var req_half_h_z: float = (float(grid_size.y) + 2.1) * 0.5 * 0.848 / maxf(0.58, 1.0 - 180.0 / vp.y)
 	var req_half_h: float = maxf(req_half_h_w, req_half_h_z)
 	_base_cam_dist = req_half_h / maxf(tan(deg_to_rad(_camera.fov * 0.5)), 0.1)
 	_apply_camera_transform()

@@ -246,4 +246,4 @@ func _load_settings() -> void:
 
 
 func compact_screen() -> bool:
-	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or get_window().size.x < 1050 or get_window().size.y < 600
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or get_window().size.x < 1050 or get_window().size.y < 600
