@@ -124,6 +124,10 @@ var _slider_sfx: HSlider
 var _slider_music: HSlider
 var _chk_mute: CheckBox
 var _chk_path: CheckBox
+var _chk_shadows: CheckBox
+var _chk_fps: CheckBox
+var _fps_label := Label.new()
+var _fps_timer := Timer.new()
 var _chk_grid: CheckBox
 var _lbl_speed: Label
 var _speed_buttons: Array[Button] = []
@@ -171,6 +175,16 @@ func _ready() -> void:
 	_load_campaign_index()
 	_current_speed = SettingsManager.default_speed
 	_build_hud()
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_label.add_theme_color_override("font_color", Color("#67E8F9"))
+	_fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_fps_label.add_theme_constant_override("outline_size", 5)
+	add_child(_fps_label)
+	_fps_timer.wait_time = 0.5
+	_fps_timer.timeout.connect(_refresh_fps)
+	add_child(_fps_timer)
+	SettingsManager.settings_changed.connect(_sync_fps)
+	_sync_fps()
 	_build_tower_shop()
 	_build_inspector()
 	_build_preview_bar()
@@ -185,6 +199,19 @@ func _ready() -> void:
 	call_deferred("_on_viewport_resized")
 	_apply_translations()
 	show_home()
+
+
+func _refresh_fps() -> void:
+	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+
+
+func _sync_fps() -> void:
+	_fps_label.visible = SettingsManager.show_fps
+	if SettingsManager.show_fps:
+		_refresh_fps()
+		_fps_timer.start()
+	else:
+		_fps_timer.stop()
 
 
 func _load_campaign_index() -> void:
@@ -1067,6 +1094,14 @@ func _build_settings_panel(parent: Control) -> void:
 	_chk_grid.toggled.connect(func(on: bool): SettingsManager.set_show_grid_lines(on))
 	toggles.add_child(_chk_grid)
 
+	_chk_shadows = CheckBox.new()
+	_chk_shadows.toggled.connect(SettingsManager.set_dynamic_shadows)
+	toggles.add_child(_chk_shadows)
+
+	_chk_fps = CheckBox.new()
+	_chk_fps.toggled.connect(SettingsManager.set_show_fps)
+	toggles.add_child(_chk_fps)
+
 	var speed_row := HFlowContainer.new()
 	speed_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	speed_row.add_theme_constant_override("h_separation", 10)
@@ -1513,6 +1548,8 @@ func _sync_settings_controls() -> void:
 	_val_music.text = "%d%%" % int(roundf(SettingsManager.music_volume * 100.0))
 	_chk_mute.set_pressed_no_signal(SettingsManager.muted)
 	_chk_path.set_pressed_no_signal(SettingsManager.show_path_preview)
+	_chk_shadows.set_pressed_no_signal(SettingsManager.dynamic_shadows)
+	_chk_fps.set_pressed_no_signal(SettingsManager.show_fps)
 	_chk_grid.set_pressed_no_signal(SettingsManager.show_grid_lines)
 
 	for code in _lang_buttons:
@@ -1548,6 +1585,8 @@ func _apply_translations() -> void:
 	_lbl_music.text = SettingsManager.tr_key("music_volume")
 	_chk_mute.text = SettingsManager.tr_key("mute_all")
 	_chk_path.text = SettingsManager.tr_key("show_path")
+	_chk_shadows.text = SettingsManager.tr_key("dynamic_shadows")
+	_chk_fps.text = SettingsManager.tr_key("show_fps")
 	_chk_grid.text = SettingsManager.tr_key("show_grid")
 	_lbl_speed.text = SettingsManager.tr_key("default_speed")
 
@@ -1678,6 +1717,7 @@ func _update_dynamic_bars() -> void:
 		return
 	if _hud_bar and _status_toast:
 		var bar_h: float = maxf(_hud_bar.size.y, 44.0)
+		_fps_label.position = Vector2(12, bar_h + 8)
 		var toast_half_w: float = minf(280.0, (vp.x - 20.0) * 0.5)
 		_status_toast.offset_left = -toast_half_w
 		_status_toast.offset_right = toast_half_w

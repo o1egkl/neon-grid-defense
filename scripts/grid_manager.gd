@@ -54,6 +54,7 @@ var _can_place_hover: bool = false
 
 # 3D scene containers
 var _camera: Camera3D
+var _sun: DirectionalLight3D
 var _board_root: Node3D
 var _route_root: Node3D
 var _towers_root: Node3D
@@ -152,7 +153,8 @@ func _setup_environment_and_camera() -> void:
 	sun.light_color = Color("#EAF4FF")
 	sun.light_energy = 1.55
 	sun.rotation_degrees = Vector3(-54.0, 32.0, 0.0)
-	sun.shadow_enabled = true
+	_sun = sun
+	sun.shadow_enabled = SettingsManager.dynamic_shadows
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 55.0
 	sun.shadow_bias = 0.03
@@ -253,6 +255,7 @@ func reset_camera() -> void:
 
 
 func _on_settings_changed() -> void:
+	_sun.shadow_enabled = SettingsManager.dynamic_shadows
 	if _route_root:
 		_route_root.visible = SettingsManager.show_path_preview
 
@@ -698,49 +701,49 @@ func _build_3d_board() -> void:
 	boost_ring_mesh.rings = 20
 	boost_ring_mesh.ring_segments = 8
 
+	var tiles: Array[Transform3D] = []
+	var roads: Array[Transform3D] = []
+	var walls: Array[Transform3D] = []
+	var boosts: Array[Transform3D] = []
+	var rings: Array[Transform3D] = []
 	for cell: Vector2i in _cells:
 		var pos := cell_to_world_3d(cell)
-		var ct: int = int(_cells[cell])
-		var tile := MeshInstance3D.new()
-		match ct:
+		match _cells[cell]:
 			CellType.EMPTY:
-				tile.mesh = tile_mesh
-				tile.position = Vector3(pos.x, -0.08, pos.z)
-				tile.material_override = mat_empty
-				_board_root.add_child(tile)
-			CellType.PATH:
-				tile.mesh = road_mesh
-				tile.position = Vector3(pos.x, -0.12, pos.z)
-				tile.material_override = mat_road
-				_board_root.add_child(tile)
+				tiles.append(Transform3D(Basis.IDENTITY, Vector3(pos.x, -0.08, pos.z)))
+			CellType.PATH, CellType.SPAWN, CellType.CORE:
+				roads.append(Transform3D(Basis.IDENTITY, Vector3(pos.x, -0.12, pos.z)))
+				if _cells[cell] == CellType.SPAWN:
+					_build_spawn_portal(pos, mat_portal_ring, mat_portal_core)
+				elif _cells[cell] == CellType.CORE:
+					_build_energy_core(pos)
 			CellType.WALL:
-				tile.mesh = wall_mesh
-				tile.position = Vector3(pos.x, 0.14, pos.z)
-				tile.material_override = mat_wall
-				_board_root.add_child(tile)
+				walls.append(Transform3D(Basis.IDENTITY, Vector3(pos.x, 0.14, pos.z)))
 			CellType.BOOST:
-				tile.mesh = tile_mesh
-				tile.position = Vector3(pos.x, -0.08, pos.z)
-				tile.material_override = mat_boost
-				_board_root.add_child(tile)
-				var ring := MeshInstance3D.new()
-				ring.mesh = boost_ring_mesh
-				ring.position = Vector3(pos.x, 0.02, pos.z)
-				ring.material_override = mat_boost_ring
-				ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_board_root.add_child(ring)
-			CellType.SPAWN:
-				tile.mesh = road_mesh
-				tile.position = Vector3(pos.x, -0.12, pos.z)
-				tile.material_override = mat_road
-				_board_root.add_child(tile)
-				_build_spawn_portal(pos, mat_portal_ring, mat_portal_core)
-			CellType.CORE:
-				tile.mesh = road_mesh
-				tile.position = Vector3(pos.x, -0.12, pos.z)
-				tile.material_override = mat_road
-				_board_root.add_child(tile)
-				_build_energy_core(pos)
+				boosts.append(Transform3D(Basis.IDENTITY, Vector3(pos.x, -0.08, pos.z)))
+				rings.append(Transform3D(Basis.IDENTITY, Vector3(pos.x, 0.02, pos.z)))
+	_add_batch(_board_root, tile_mesh, mat_empty, tiles)
+	_add_batch(_board_root, road_mesh, mat_road, roads)
+	_add_batch(_board_root, wall_mesh, mat_wall, walls)
+	_add_batch(_board_root, tile_mesh, mat_boost, boosts)
+	_add_batch(_board_root, boost_ring_mesh, mat_boost_ring, rings, false)
+
+
+func _add_batch(parent: Node3D, mesh: Mesh, mat: Material, transforms: Array[Transform3D], shadows: bool = true) -> void:
+	if transforms.is_empty():
+		return
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = transforms.size()
+	for i in transforms.size():
+		instances.set_instance_transform(i, transforms[i])
+	var batch := MultiMeshInstance3D.new()
+	batch.multimesh = instances
+	batch.material_override = mat
+	if not shadows:
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(batch)
 
 
 func _build_spawn_portal(pos: Vector3, ring_mat: Material, core_mat: Material) -> void:
@@ -818,6 +821,13 @@ func _build_3d_routes() -> void:
 	_clear_node_children(_route_root)
 	var line_mat := _make_mat(Color("#00D8F5"), 1.35, 0.85, 0.1, 0.25)
 	var joint_mesh := SphereMesh.new()
+	joint_mesh.radial_segments = 8
+	joint_mesh.rings = 3
+	var beam_mesh := BoxMesh.new()
+	beam_mesh.size = Vector3(0.065, 0.065, 1.0)
+	var segments: Array[Transform3D] = []
+	var joints: Array[Transform3D] = []
+	var arrows: Array[Transform3D] = []
 	joint_mesh.radius = 0.042
 	joint_mesh.height = 0.084
 
@@ -840,27 +850,21 @@ func _build_3d_routes() -> void:
 			var seg_len: float = a.distance_to(b)
 			if seg_len < 0.01:
 				continue
-			var seg := _create_beam_mesh(a, b, 0.065, line_mat)
-			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_route_root.add_child(seg)
-			var cap := MeshInstance3D.new()
-			cap.mesh = joint_mesh
-			cap.position = b
-			cap.material_override = line_mat
-			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_route_root.add_child(cap)
+			var dir := (b - a).normalized()
+			var center := (a + b) * 0.5
+			var basis := Basis.looking_at(dir, Vector3.UP)
+			basis.z *= seg_len
+			segments.append(Transform3D(basis, center))
+			joints.append(Transform3D(Basis.IDENTITY, b))
 			if chev_tex:
 				dist_accum += seg_len
 				if dist_accum >= 1.75:
 					dist_accum = 0.0
-					var dir: Vector3 = (b - a).normalized()
-					var chev := MeshInstance3D.new()
-					chev.mesh = chev_mesh
-					chev.material_override = chev_mat
-					chev.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					chev.position = (a + b) * 0.5 + Vector3(0.0, 0.015, 0.0)
-					chev.rotation = Vector3(-PI * 0.5, atan2(-dir.x, -dir.z), 0.0)
-					_route_root.add_child(chev)
+					var rotation_basis := Basis.from_euler(Vector3(-PI * 0.5, atan2(-dir.x, -dir.z), 0.0))
+					arrows.append(Transform3D(rotation_basis, center + Vector3.UP * 0.015))
+	_add_batch(_route_root, beam_mesh, line_mat, segments, false)
+	_add_batch(_route_root, joint_mesh, line_mat, joints, false)
+	_add_batch(_route_root, chev_mesh, chev_mat, arrows, false)
 	_route_root.visible = SettingsManager.show_path_preview
 
 
@@ -1267,6 +1271,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 
 	var base_ring := MeshInstance3D.new()
 	var brm := TorusMesh.new()
+	brm.ring_segments = 6
 	brm.inner_radius = 0.35
 	brm.outer_radius = 0.39
 	brm.rings = 16
@@ -1312,6 +1317,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 			for sx in [-0.10, 0.10]:
 				var bar := MeshInstance3D.new()
 				var cyl := CylinderMesh.new()
+				cyl.radial_segments = 12
 				cyl.top_radius = 0.042
 				cyl.bottom_radius = 0.052
 				cyl.height = 0.50
@@ -1322,6 +1328,8 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 				barrel_group.add_child(bar)
 				var tip := MeshInstance3D.new()
 				var tm := TorusMesh.new()
+				tm.ring_segments = 6
+				tm.rings = 20
 				tm.inner_radius = 0.036
 				tm.outer_radius = 0.056
 				tip.mesh = tm
@@ -1341,6 +1349,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 			head.add_child(cradle)
 			var tube := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
+			cyl.radial_segments = 12
 			cyl.top_radius = 0.12
 			cyl.bottom_radius = 0.16
 			cyl.height = 0.60
@@ -1351,6 +1360,8 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 			barrel_group.add_child(tube)
 			var ring := MeshInstance3D.new()
 			var tm := TorusMesh.new()
+			tm.ring_segments = 6
+			tm.rings = 20
 			tm.inner_radius = 0.10
 			tm.outer_radius = 0.145
 			ring.mesh = tm
@@ -1373,6 +1384,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 
 				var joint := MeshInstance3D.new()
 				var jm := CylinderMesh.new()
+				jm.radial_segments = 12
 				jm.top_radius = 0.075
 				jm.bottom_radius = 0.075
 				jm.height = 0.14
@@ -1426,6 +1438,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 
 			var gyro := MeshInstance3D.new()
 			var gtm := TorusMesh.new()
+			gtm.ring_segments = 6
 			gtm.inner_radius = 0.25
 			gtm.outer_radius = 0.30
 			gtm.rings = 24
@@ -1438,6 +1451,7 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 		"tesla":
 			var spire := MeshInstance3D.new()
 			var sm := CylinderMesh.new()
+			sm.radial_segments = 12
 			sm.top_radius = 0.06
 			sm.bottom_radius = 0.14
 			sm.height = 0.68
@@ -1448,6 +1462,8 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 			for idx in 3:
 				var r := MeshInstance3D.new()
 				var tm := TorusMesh.new()
+				tm.ring_segments = 6
+				tm.rings = 20
 				tm.inner_radius = 0.22 - float(idx) * 0.035
 				tm.outer_radius = 0.26 - float(idx) * 0.035
 				r.mesh = tm
@@ -1456,6 +1472,8 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 				head.add_child(r)
 			var orb := MeshInstance3D.new()
 			var om := SphereMesh.new()
+			om.radial_segments = 12
+			om.rings = 6
 			om.radius = 0.15
 			om.height = 0.30
 			orb.mesh = om
@@ -1474,6 +1492,8 @@ func _build_rotating_tower(tid: String, col: Color, on_boost: bool) -> Dictionar
 			barrel_group.add_child(housing)
 			var lens := MeshInstance3D.new()
 			var lm := SphereMesh.new()
+			lm.radial_segments = 12
+			lm.rings = 6
 			lm.radius = 0.13
 			lm.height = 0.26
 			lens.mesh = lm
@@ -1711,6 +1731,8 @@ func _build_animated_enemy(eid: String, elite: bool, has_shield: bool) -> Dictio
 			body_pivot.add_child(hull)
 			var thrust := MeshInstance3D.new()
 			var sm := SphereMesh.new()
+			sm.radial_segments = 12
+			sm.rings = 6
 			sm.radius = 0.09
 			sm.height = 0.18
 			thrust.mesh = sm
@@ -1780,6 +1802,7 @@ func _build_animated_enemy(eid: String, elite: bool, has_shield: bool) -> Dictio
 			turret.add_child(cap)
 			var gun := MeshInstance3D.new()
 			var gm := CylinderMesh.new()
+			gm.radial_segments = 12
 			gm.top_radius = 0.04
 			gm.bottom_radius = 0.05
 			gm.height = 0.42
@@ -1876,6 +1899,7 @@ func _build_animated_enemy(eid: String, elite: bool, has_shield: bool) -> Dictio
 				for sz in [-0.22, 0.22]:
 					var r := MeshInstance3D.new()
 					var tm := TorusMesh.new()
+					tm.ring_segments = 6
 					tm.inner_radius = 0.08
 					tm.outer_radius = 0.115
 					tm.rings = 12
@@ -1890,6 +1914,8 @@ func _build_animated_enemy(eid: String, elite: bool, has_shield: bool) -> Dictio
 	if has_shield:
 		shield_mesh = MeshInstance3D.new()
 		var shm := SphereMesh.new()
+		shm.radial_segments = 24
+		shm.rings = 12
 		shm.radius = 0.48 * sc
 		shm.height = 0.96 * sc
 		shield_mesh.mesh = shm
@@ -2177,6 +2203,8 @@ func _fire_tower(tid: String, cfg: Dictionary, origin: Vector3, target_idx: int,
 func _spawn_muzzle_flash(pos: Vector3, col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
+	sm.radial_segments = 12
+	sm.rings = 6
 	sm.radius = 0.15
 	sm.height = 0.30
 	mi.mesh = sm
@@ -2196,6 +2224,8 @@ func _spawn_muzzle_flash(pos: Vector3, col: Color) -> void:
 func _spawn_projectile(origin: Vector3, dest: Vector3, spd: float, dmg: float, dtype: String, aoe: float, col: Color, is_crit: bool) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
+	sm.radial_segments = 12
+	sm.rings = 6
 	sm.radius = 0.12 if aoe > 0.0 else 0.08
 	sm.height = sm.radius * 2.0
 	mi.mesh = sm
@@ -2218,6 +2248,7 @@ func _spawn_beam_vfx(a: Vector3, b: Vector3, thickness: float, col: Color, ttl: 
 func _spawn_ring_vfx(pos: Vector3, radius: float, col: Color, ttl: float) -> void:
 	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()
+	tm.ring_segments = 6
 	tm.inner_radius = 0.85
 	tm.outer_radius = 1.0
 	tm.rings = 28

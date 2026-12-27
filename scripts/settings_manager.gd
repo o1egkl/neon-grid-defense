@@ -21,6 +21,8 @@ var sfx_volume: float = 0.85
 var music_volume: float = 0.65
 var muted: bool = false
 var show_path_preview: bool = true
+var dynamic_shadows: bool = not (OS.has_feature("android") or OS.has_feature("web_android"))
+var show_fps: bool = false
 var show_grid_lines: bool = true
 var ui_scale := 0
 var default_speed: int = 1
@@ -96,6 +98,18 @@ func set_muted(val: bool) -> void:
 
 func set_show_path_preview(val: bool) -> void:
 	show_path_preview = val
+	save_settings()
+	settings_changed.emit()
+
+
+func set_dynamic_shadows(val: bool) -> void:
+	dynamic_shadows = val
+	save_settings()
+	settings_changed.emit()
+
+
+func set_show_fps(val: bool) -> void:
+	show_fps = val
 	save_settings()
 	settings_changed.emit()
 
@@ -192,6 +206,8 @@ func save_settings() -> void:
 		"music_volume": music_volume,
 		"muted": muted,
 		"show_path_preview": show_path_preview,
+		"dynamic_shadows": dynamic_shadows,
+		"show_fps": show_fps,
 		"show_grid_lines": show_grid_lines,
 		"default_speed": default_speed,
 		"ui_scale": ui_scale,
@@ -225,6 +241,8 @@ func _load_settings() -> void:
 	music_volume = float(parsed.get("music_volume", music_volume))
 	muted = bool(parsed.get("muted", muted))
 	show_path_preview = bool(parsed.get("show_path_preview", show_path_preview))
+	dynamic_shadows = bool(parsed.get("dynamic_shadows", dynamic_shadows))
+	show_fps = bool(parsed.get("show_fps", show_fps))
 	show_grid_lines = bool(parsed.get("show_grid_lines", show_grid_lines))
 	ui_scale = int(parsed.get("ui_scale", 0))
 	if ui_scale not in [0, 100, 125, 150, 175]:
